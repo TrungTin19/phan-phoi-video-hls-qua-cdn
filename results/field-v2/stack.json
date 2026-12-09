@@ -1,0 +1,466 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "HLS study. Deploy only after confirming a zero-cost AWS account.",
+  "Parameters": {
+    "StudyToken": {
+      "Type": "String",
+      "NoEcho": true,
+      "MinLength": 24,
+      "MaxLength": 128
+    },
+    "StudyPhase": {
+      "Type": "String",
+      "AllowedValues": [
+        "pilot",
+        "official"
+      ],
+      "Default": "pilot"
+    },
+    "MediaVersion": {
+      "Type": "String",
+      "Default": "v2",
+      "AllowedPattern": "v[1-9][0-9]*"
+    },
+    "WarmTTL": {
+      "Type": "Number",
+      "Default": 86400,
+      "MinValue": 60,
+      "MaxValue": 604800
+    }
+  },
+  "Resources": {
+    "Media": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        }
+      }
+    },
+    "Data": {
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        }
+      }
+    },
+    "OriginAccess": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "Properties": {
+        "OriginAccessControlConfig": {
+          "Name": {
+            "Fn::Sub": "${AWS::StackName}-media"
+          },
+          "OriginAccessControlOriginType": "s3",
+          "SigningBehavior": "always",
+          "SigningProtocol": "sigv4"
+        }
+      }
+    },
+    "WarmPolicy": {
+      "Type": "AWS::CloudFront::CachePolicy",
+      "Properties": {
+        "CachePolicyConfig": {
+          "Name": {
+            "Fn::Sub": "${AWS::StackName}-warm"
+          },
+          "MinTTL": 0,
+          "DefaultTTL": {
+            "Ref": "WarmTTL"
+          },
+          "MaxTTL": {
+            "Ref": "WarmTTL"
+          },
+          "ParametersInCacheKeyAndForwardedToOrigin": {
+            "EnableAcceptEncodingGzip": false,
+            "EnableAcceptEncodingBrotli": false,
+            "HeadersConfig": {
+              "HeaderBehavior": "none"
+            },
+            "CookiesConfig": {
+              "CookieBehavior": "none"
+            },
+            "QueryStringsConfig": {
+              "QueryStringBehavior": "none"
+            }
+          }
+        }
+      }
+    },
+    "BrowserPolicy": {
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Name": {
+            "Fn::Sub": "${AWS::StackName}-browser"
+          },
+          "ServerTimingHeadersConfig": {
+            "Enabled": true,
+            "SamplingRate": 100
+          },
+          "CustomHeadersConfig": {
+            "Items": [
+              {
+                "Header": "Cache-Control",
+                "Value": "no-store",
+                "Override": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Cdn": {
+      "Type": "AWS::CloudFront::Distribution",
+      "Properties": {
+        "DistributionConfig": {
+          "Enabled": true,
+          "DefaultRootObject": "study.html",
+          "HttpVersion": "http2",
+          "Origins": [
+            {
+              "Id": "Media",
+              "DomainName": {
+                "Fn::GetAtt": [
+                  "Media",
+                  "RegionalDomainName"
+                ]
+              },
+              "OriginAccessControlId": {
+                "Ref": "OriginAccess"
+              },
+              "S3OriginConfig": {
+                "OriginAccessIdentity": ""
+              }
+            }
+          ],
+          "DefaultCacheBehavior": {
+            "TargetOriginId": "Media",
+            "ViewerProtocolPolicy": "redirect-to-https",
+            "AllowedMethods": [
+              "GET",
+              "HEAD"
+            ],
+            "CachedMethods": [
+              "GET",
+              "HEAD"
+            ],
+            "Compress": false,
+            "ResponseHeadersPolicyId": {
+              "Ref": "BrowserPolicy"
+            },
+            "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+          },
+          "CacheBehaviors": [
+            {
+              "TargetOriginId": "Media",
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "AllowedMethods": [
+                "GET",
+                "HEAD"
+              ],
+              "CachedMethods": [
+                "GET",
+                "HEAD"
+              ],
+              "Compress": false,
+              "ResponseHeadersPolicyId": {
+                "Ref": "BrowserPolicy"
+              },
+              "PathPattern": {
+                "Fn::Sub": "/hls/${MediaVersion}/A/*"
+              },
+              "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+            },
+            {
+              "TargetOriginId": "Media",
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "AllowedMethods": [
+                "GET",
+                "HEAD"
+              ],
+              "CachedMethods": [
+                "GET",
+                "HEAD"
+              ],
+              "Compress": false,
+              "ResponseHeadersPolicyId": {
+                "Ref": "BrowserPolicy"
+              },
+              "PathPattern": {
+                "Fn::Sub": "/hls/${MediaVersion}/B/*"
+              },
+              "CachePolicyId": {
+                "Ref": "WarmPolicy"
+              }
+            },
+            {
+              "TargetOriginId": "Media",
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "AllowedMethods": [
+                "GET",
+                "HEAD"
+              ],
+              "CachedMethods": [
+                "GET",
+                "HEAD"
+              ],
+              "Compress": false,
+              "ResponseHeadersPolicyId": {
+                "Ref": "BrowserPolicy"
+              },
+              "PathPattern": {
+                "Fn::Sub": "/hls/${MediaVersion}/C/*"
+              },
+              "CachePolicyId": {
+                "Ref": "WarmPolicy"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "MediaPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "Media"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudfront.amazonaws.com"
+              },
+              "Action": "s3:GetObject",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "Media",
+                        "Arn"
+                      ]
+                    },
+                    "/*"
+                  ]
+                ]
+              },
+              "Condition": {
+                "StringEquals": {
+                  "AWS:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Cdn}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CollectorRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "StudySnapshots",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:GetObject"
+                  ],
+                  "Resource": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        {
+                          "Fn::GetAtt": [
+                            "Data",
+                            "Arn"
+                          ]
+                        },
+                        "/",
+                        {
+                          "Ref": "StudyPhase"
+                        },
+                        "/*"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Collector": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Handler": "index.handler",
+        "Runtime": "python3.12",
+        "Role": {
+          "Fn::GetAtt": [
+            "CollectorRole",
+            "Arn"
+          ]
+        },
+        "Timeout": 10,
+        "MemorySize": 128,
+        "Code": {
+          "ZipFile": "\"\"\"Collect immutable snapshots without storing the participant access token.\"\"\"\nimport base64\nimport hmac\nimport json\nimport os\nimport re\nfrom datetime import datetime\nfrom uuid import UUID\n\nSESSION_FIELDS = {\n    'session_id', 'environment', 'participant_code', 'carrier', 'study_order',\n    'study_trial', 'configuration', 'segment_seconds', 'source', 'started_at',\n    'events', 'startup_ms', 'startup_method', 'end_reason', 'hls_resources',\n    'smoothness', 'clarity', 'play_error', 'preload',\n}\nEVENT_TYPES = {\n    'play_request', 'play', 'playing', 'waiting', 'pause', 'seeking', 'seeked',\n    'ended', 'error', 'visibility', 'online', 'offline', 'session_end',\n    'first_video_frame', 'playing_fallback', 'checkpoint',\n}\n\n\ndef access_code(seed, participant):\n    return hmac.digest(seed.encode(), participant.encode(), 'sha256').hex()[:32]\n\n\ndef valid_resources(resources):\n    if not isinstance(resources, dict):\n        return False\n    requests = resources.get('cache_requests', [])\n    size = resources.get('observed_transfer_bytes')\n    return (isinstance(requests, list) and len(requests) <= 1024\n            and resources.get('requests', len(requests)) == len(requests)\n            and (size is None or type(size) is int and 0 <= size <= 2**31)\n            and all(isinstance(item, dict) and isinstance(item.get('path'), str)\n                    and re.fullmatch(r'master\\.m3u8|(?:360p|480p|720p)/(?:index\\.m3u8|part-\\d{5}\\.ts)', item['path'])\n                    and item.get('status') in ('hit', 'miss', 'refresh', 'unknown')\n                    and type(item.get('browser_cache')) is bool\n                    and all(item.get(field) is None or isinstance(item[field], str) and len(item[field]) <= 64\n                            for field in ('pop', 'layer'))\n                    for item in requests))\n\n\ndef accept(raw, assignments, store):\n    if len(raw.encode('utf-8')) > 256 * 1024:\n        return 413\n    try:\n        request = json.loads(raw)\n        phase = request['phase']\n        session = request.get('session')\n        code = request.get('code') if phase == 'join' else session['participant_code']\n        if not isinstance(code, str) or code not in assignments:\n            return 403\n        token = request.get('token')\n        if not isinstance(token, str) or not hmac.compare_digest(\n                token.encode(), access_code(os.environ['STUDY_TOKEN'], code).encode()):\n            return 403\n        study_phase = os.environ['STUDY_PHASE']\n        if not code.startswith('S' if study_phase == 'official' else 'P'):\n            return 403\n        if phase == 'join':\n            return 204\n        revision = request['revision']\n        if not isinstance(session, dict) or session.keys() - SESSION_FIELDS:\n            return 400\n        sid = session['session_id']\n        if str(UUID(sid)) != sid:\n            return 400\n        order = assignments[code]\n        trial = session['study_trial']\n        if (session['environment'] != 'field_' + study_phase\n                or type(trial) is not int or not 1 <= trial <= 3):\n            return 400\n        config = order[trial - 1]\n        if (session['study_order'] != order or session['configuration'] != config\n                or session['carrier'] not in ('Viettel', 'VinaPhone', 'MobiFone', 'Khac')\n                or session['segment_seconds'] != (2 if config == 'C' else 6)\n                or session['source'] != f'/hls/{os.environ[\"MEDIA_VERSION\"]}/{config}/master.m3u8'\n                or datetime.fromisoformat(session['started_at']).utcoffset() is None):\n            return 400\n        events = session['events']\n        if (not isinstance(events, list) or not 1 <= len(events) <= 1000\n                or events[0]['type'] != 'play_request'\n                or not isinstance(revision, int) or isinstance(revision, bool)):\n            return 400\n        latest_time = 0\n        for index, event in enumerate(events, 1):\n            at = event['elapsed_ms']\n            position = event.get('position_s')\n            if (event['event_id'] != f'{sid}-{index}' or type(at) is not int\n                    or not latest_time <= at <= 900000 or event['type'] not in EVENT_TYPES\n                    or position is not None and (type(position) not in (int, float) or not 0 <= position <= 900)):\n                return 400\n            latest_time = at\n        marker = session.get('startup_method')\n        startup = session.get('startup_ms')\n        if marker is not None or startup is not None:\n            if (marker not in ('first_video_frame', 'playing_fallback') or type(startup) is not int\n                    or not any(e['type'] == marker and e['elapsed_ms'] == startup for e in events)):\n                return 400\n        reason = session.get('end_reason')\n        if 'hls_resources' in session and not valid_resources(session['hls_resources']):\n            return 400\n        if phase in ('final', 'completed'):\n            if (revision != len(events) or reason not in ('ended', 'error', 'interrupted_startup',\n                    'view_timeout', 'play_rejected', 'withdrawn') or events[-1]['type'] != 'session_end'\n                    or events[-1].get('reason') != reason):\n                return 400\n            if phase == 'completed' and reason != 'ended':\n                return 400\n            if reason == 'ended' and not any(e['type'] == 'ended' for e in events):\n                return 400\n            if phase == 'final' and reason == 'ended' and any(\n                    type(session.get(field)) is not int or not 1 <= session[field] <= 5\n                    for field in ('smoothness', 'clarity')):\n                return 400\n            filename = f'{phase}.json'\n        elif phase in ('start', 'progress') and not reason:\n            if phase == 'start' and revision == 0 and len(events) == 1:\n                filename = 'start.json'\n            elif phase == 'progress' and revision == len(events):\n                filename = f'progress-{revision:04d}.json'\n            else:\n                return 400\n        else:\n            return 400\n        body = json.dumps(session, sort_keys=True, allow_nan=False).encode('utf-8')\n    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):\n        return 400\n    key = f'{study_phase}/{code}/{trial}/{sid}/{filename}'\n    return 204 if store(key, body) else 409\n\n\ndef handler(event, _):\n    import boto3\n    from botocore.exceptions import ClientError\n\n    s3 = boto3.client('s3')\n    bucket = os.environ['DATA_BUCKET']\n\n    def store(key, body):\n        try:\n            s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType='application/json', IfNoneMatch='*')\n        except ClientError as error:\n            if error.response['ResponseMetadata']['HTTPStatusCode'] != 412:\n                raise\n            return s3.get_object(Bucket=bucket, Key=key)['Body'].read() == body\n        return True\n\n    raw = event.get('body') or ''\n    try:\n        if event.get('isBase64Encoded'):\n            raw = base64.b64decode(raw, validate=True).decode('utf-8')\n        status = accept(raw, json.loads(os.environ['ASSIGNMENTS']), store)\n    except (UnicodeError, ValueError):\n        status = 400\n    except ClientError:\n        status = 503\n    return {'statusCode': status, 'headers': {'Cache-Control': 'no-store'}, 'body': ''}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "DATA_BUCKET": {
+              "Ref": "Data"
+            },
+            "ASSIGNMENTS": "{\"P01\": \"ABC\", \"P02\": \"CBA\", \"P03\": \"ACB\", \"P04\": \"BCA\", \"P05\": \"BAC\", \"P06\": \"CAB\", \"S01\": \"ABC\", \"S02\": \"CBA\", \"S03\": \"ACB\", \"S04\": \"BCA\", \"S05\": \"BAC\", \"S06\": \"CAB\", \"S07\": \"ABC\", \"S08\": \"CBA\", \"S09\": \"ACB\", \"S10\": \"BCA\", \"S11\": \"ABC\", \"S12\": \"CBA\", \"S13\": \"ACB\", \"S14\": \"BCA\", \"S15\": \"BAC\", \"S16\": \"CAB\", \"S17\": \"ACB\", \"S18\": \"BCA\", \"S19\": \"BAC\", \"S20\": \"CAB\", \"S21\": \"ABC\", \"S22\": \"CBA\", \"S23\": \"ACB\", \"S24\": \"BCA\", \"S25\": \"BAC\", \"S26\": \"CAB\", \"S27\": \"BAC\", \"S28\": \"CAB\", \"S29\": \"ABC\", \"S30\": \"CBA\"}",
+            "STUDY_PHASE": {
+              "Ref": "StudyPhase"
+            },
+            "STUDY_TOKEN": {
+              "Ref": "StudyToken"
+            },
+            "MEDIA_VERSION": {
+              "Ref": "MediaVersion"
+            }
+          }
+        }
+      }
+    },
+    "Api": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-collector"
+        },
+        "ProtocolType": "HTTP",
+        "CorsConfiguration": {
+          "AllowOrigins": [
+            {
+              "Fn::Sub": "https://${Cdn.DomainName}"
+            }
+          ],
+          "AllowMethods": [
+            "POST"
+          ],
+          "AllowHeaders": [
+            "content-type"
+          ],
+          "MaxAge": 300
+        }
+      }
+    },
+    "Integration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "Collector",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0"
+      }
+    },
+    "Route": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "RouteKey": "POST /measure",
+        "Target": {
+          "Fn::Sub": "integrations/${Integration}"
+        }
+      }
+    },
+    "Stage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "StageName": "$default",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "ThrottlingRateLimit": 2,
+          "ThrottlingBurstLimit": 10
+        }
+      }
+    },
+    "ApiPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Collector"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/measure"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "MediaBucket": {
+      "Value": {
+        "Ref": "Media"
+      }
+    },
+    "DataBucket": {
+      "Value": {
+        "Ref": "Data"
+      }
+    },
+    "DistributionId": {
+      "Value": {
+        "Ref": "Cdn"
+      }
+    },
+    "Player": {
+      "Value": {
+        "Fn::Sub": "https://${Cdn.DomainName}/study.html"
+      }
+    },
+    "Endpoint": {
+      "Value": {
+        "Fn::Sub": "${Api.ApiEndpoint}/measure"
+      }
+    }
+  }
+}

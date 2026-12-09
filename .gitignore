@@ -1,0 +1,24 @@
+# Study data stays on the research team's machines and AWS.
+/data/
+*.sqlite3
+*.sqlite3-*
+
+# Python caches and local configuration.
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.aws/
+*.pem
+*.key
+
+# Source video and generated deployment archives can be recreated separately.
+/media/.lecture-build/
+/media/source/*.mp4
+/results/**/*.zip
+/results/**/study-config.json
+
+# Private project documents.
+/docs/
+/README-HLS.md

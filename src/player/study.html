@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thử nghiệm xem video HLS</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/video.js@8.23.4/dist/video-js.min.css">
+<style>
+  :root { color-scheme: light; --ink: #153a38; --accent: #126352; --line: #c7d8d1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1f5f1; color: var(--ink); font: 1rem/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { width: min(100% - 2rem, 58rem); margin: clamp(1rem, 5vw, 4rem) auto; background: white; border: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: 12px; padding: clamp(1rem, 4vw, 3rem); }
+  h1 { font-size: clamp(1.9rem, 4vw, 3rem); line-height: 1.15; letter-spacing: -.035em; margin: 0 0 1.5rem; }
+  main button:not(.vjs-control, .vjs-big-play-button, [class*="vjs-"]), input, select { font: inherit; border: 1px solid #94ada4; border-radius: 6px; padding: .52rem .8rem; background: white; color: var(--ink); max-width: 100%; }
+  main button:not([class*="vjs-"]) { cursor: pointer; margin: .35rem .25rem .35rem 0; font-weight: 600; }
+  main button:is(#play,#start,#next,[type=submit]), #join button, #rate button { background: var(--accent); color: white; }
+  main button:not([class*="vjs-"]):enabled:hover { box-shadow: inset 0 0 0 2px var(--accent); filter: brightness(.94); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid #096ea0; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  form label { display: block; margin: .85rem 0; font-weight: 600; }
+  form input:not([type=checkbox]), form select { display: block; width: min(100%, 28rem); margin-top: .25rem; }
+  input[type=checkbox] { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; }
+  form p { max-width: 68ch; }
+  output:not(:empty), #trial { display: block; background: #edf5f0; border-left: 3px solid var(--accent); padding: .7rem 1rem; margin: 1rem 0; overflow-wrap: anywhere; }
+  .video-js { max-width: 100%; }
+  #duration { margin-bottom: 1rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; font-weight: 700; }
+  th, td { padding: .45rem; border-bottom: 1px solid var(--line); text-align: left; }
+  @media (max-width: 480px) { main { width: calc(100% - 1rem); } table { font-size: .85rem; } #duration { display: block; max-width: 100%; } }
+</style>
+<main>
+  <h1>Thử nghiệm xem video HLS</h1>
+  <form id="join">
+    <p>Xem cùng một bài giảng 5 phút theo ba lượt. Phiên xem ghi thời điểm phát, gián đoạn, yêu cầu video và điểm đánh giá theo mã tham gia. Dùng dữ liệu di động, giữ trang mở và tránh tua video. Bạn có thể dừng bất kỳ lúc nào.</p>
+    <label>Mã tham gia <input name="code" required maxlength="3" autocomplete="off"></label>
+    <label>Mã truy cập <input name="token" type="password" required maxlength="128" autocomplete="off"></label>
+    <label>Nhà mạng
+      <select name="carrier" required>
+        <option value="">Chọn nhà mạng</option><option>Viettel</option><option>VinaPhone</option>
+        <option>MobiFone</option><option value="Khac">Khác</option>
+      </select>
+    </label>
+    <label><input type="checkbox" required> Tôi đã đọc thông tin nghiên cứu và đồng ý tham gia.</label>
+    <button>Vào lượt thử</button>
+  </form>
+  <section id="view" hidden>
+    <p id="trial"></p>
+    <video-js id="lecture" class="video-js" playsinline preload="none"></video-js>
+    <button id="play" type="button">Phát và bắt đầu đo</button>
+    <button id="stop" type="button" hidden>Dừng tham gia</button>
+    <button id="next" type="button" hidden>Sang lượt tiếp theo</button>
+    <form id="rate" hidden>
+      <label>Độ mượt (1–5) <input name="smoothness" type="number" min="1" max="5" required></label>
+      <label>Độ rõ chữ (1–5) <input name="clarity" type="number" min="1" max="5" required></label>
+      <button>Lưu đánh giá</button>
+    </form>
+  </section>
+  <output id="status" aria-live="polite"></output>
+  <button id="retry" type="button" hidden>Gửi lại dữ liệu</button>
+  <button id="export" type="button" hidden>Tải nhật ký trên máy</button>
+</main>
+<!-- MEDIA_ATTRIBUTION -->
+<script src="https://cdn.jsdelivr.net/npm/video.js@8.23.4/dist/video.min.js"></script>
+<script src="telemetry.js"></script>
+<script src="study.js"></script>
+</html>

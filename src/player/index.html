@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phát thử HLS</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/video.js@8.23.4/dist/video-js.min.css">
+<style>
+  :root { color-scheme: light; --ink: #153a38; --accent: #126352; --line: #c7d8d1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1f5f1; color: var(--ink); font: 1rem/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { width: min(100% - 2rem, 58rem); margin: clamp(1rem, 5vw, 4rem) auto; background: white; border: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: 12px; padding: clamp(1rem, 4vw, 3rem); }
+  h1 { font-size: clamp(1.9rem, 4vw, 3rem); line-height: 1.15; letter-spacing: -.035em; margin: 0 0 1.5rem; }
+  main button:not(.vjs-control, .vjs-big-play-button, [class*="vjs-"]), input, select { font: inherit; border: 1px solid #94ada4; border-radius: 6px; padding: .52rem .8rem; background: white; color: var(--ink); max-width: 100%; }
+  main button:not([class*="vjs-"]) { cursor: pointer; margin: .35rem .25rem .35rem 0; font-weight: 600; }
+  main button:is(#play,#start,#next,[type=submit]), #join button, #rate button { background: var(--accent); color: white; }
+  main button:not([class*="vjs-"]):enabled:hover { box-shadow: inset 0 0 0 2px var(--accent); filter: brightness(.94); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid #096ea0; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  form label { display: block; margin: .85rem 0; font-weight: 600; }
+  form input:not([type=checkbox]), form select { display: block; width: min(100%, 28rem); margin-top: .25rem; }
+  input[type=checkbox] { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; }
+  form p { max-width: 68ch; }
+  output:not(:empty), #trial { display: block; background: #edf5f0; border-left: 3px solid var(--accent); padding: .7rem 1rem; margin: 1rem 0; overflow-wrap: anywhere; }
+  .video-js { max-width: 100%; }
+  #duration { margin-bottom: 1rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; font-weight: 700; }
+  th, td { padding: .45rem; border-bottom: 1px solid var(--line); text-align: left; }
+  @media (max-width: 480px) { main { width: calc(100% - 1rem); } table { font-size: .85rem; } #duration { display: block; max-width: 100%; } }
+</style>
+<main>
+  <h1>Phát thử video HLS</h1>
+  <form id="assignment" hidden>
+    <label>Mã người tham gia <input name="participant" required maxlength="3" placeholder="P01"></label>
+    <label>Nhà mạng
+      <select name="carrier" required>
+        <option value="">Chọn nhà mạng</option><option>Viettel</option><option>VinaPhone</option>
+        <option>MobiFone</option><option value="Khac">Khác</option>
+      </select>
+    </label>
+    <button type="submit">Mở lượt được phân</button>
+  </form>
+  <label for="duration">Thời lượng đoạn</label>
+  <select id="duration"><option value="6">6 giây</option><option value="2">2 giây</option></select>
+  <video id="lecture" class="video-js" controls playsinline preload="metadata"></video>
+  <output id="status" aria-live="polite"></output>
+  <button id="start" type="button" disabled>Phát và bắt đầu đo</button>
+  <button id="batch" type="button" disabled>Chạy tự động 6 lượt</button>
+  <button id="full" type="button" hidden disabled>Xem hết A → B → C (khoảng 15 phút)</button>
+  <output id="progress" aria-live="polite"></output>
+  <button id="reset" type="button" disabled>Chuẩn bị lượt mới</button>
+  <button id="download" type="button" disabled>Tải nhật ký JSON</button>
+  <output id="measurement" aria-live="polite"></output>
+  <output id="saved" aria-live="polite" hidden></output>
+  <form id="ratings" hidden>
+    <label>Độ mượt (1–5) <input name="smoothness" type="number" min="1" max="5" required></label>
+    <label>Độ rõ chữ (1–5) <input name="clarity" type="number" min="1" max="5" required></label>
+    <button type="submit">Lưu đánh giá</button>
+  </form>
+  <table id="summary" hidden>
+    <caption>Thời gian khởi phát trong lần mở trang này</caption>
+    <thead><tr><th>Độ dài đoạn</th><th>Mốc đo</th><th>Số lượt đo được</th><th>Trung vị</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/video.js@8.23.4/dist/video.min.js"></script>
+<script src="telemetry.js"></script>
+<script>
+  const duration = document.querySelector('#duration');
+  const cacheLab = new URLSearchParams(location.search).get('cachelab') === '1';
+  const study = cacheLab && new URLSearchParams(location.search).get('study') === '1';
+  if (cacheLab) {
+    document.querySelector('h1').textContent = 'Thử nghiệm cache HLS cục bộ';
+    document.querySelector('label[for="duration"]').textContent = 'Cấu hình';
+    document.querySelector('#summary th').textContent = 'Cấu hình';
+    duration.replaceChildren(new Option('A · 6 giây · bỏ qua cache', 'A'),
+      new Option('B · 6 giây · cache đã làm ấm', 'B'), new Option('C · 2 giây · cache đã làm ấm', 'C'));
+  }
+  const segmentSeconds = () => cacheLab ? (duration.value === 'C' ? 2 : 6) : Number(duration.value);
+  const statusText = document.querySelector('#status');
+  const mediaFolder = new URLSearchParams(location.search).get('media') === 'original'
+    ? 'hls' : 'hls-aligned';
+  if (window.videojs) {
+    const player = videojs('lecture', { fluid: true, aspectRatio: '16:9', controls: false });
+    const start = document.querySelector('#start');
+    const reset = document.querySelector('#reset');
+    const download = document.querySelector('#download');
+    const measurement = document.querySelector('#measurement');
+    const batch = document.querySelector('#batch');
+    const full = document.querySelector('#full');
+    full.hidden = !cacheLab;
+    let autoFull = cacheLab && new URLSearchParams(location.search).get('full') === '1';
+    const progress = document.querySelector('#progress');
+    const saved = document.querySelector('#saved');
+    const assignment = document.querySelector('#assignment');
+    const ratings = document.querySelector('#ratings');
+    let participant;
+    let pendingRating;
+    const stored = new Set();
+    const failed = new Set();
+    async function savePilot(session) {
+      try {
+        const response = await fetch('/api/pilot', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(session),
+          signal: AbortSignal.timeout(15000)
+        });
+        if (response.status !== 204) throw new Error();
+        stored.add(session.session_id);
+        failed.delete(session.session_id);
+      } catch {
+        failed.add(session.session_id);
+      }
+      saved.hidden = false;
+      saved.textContent = 'Đã lưu trên máy: ' + stored.size + ' lượt.' +
+        (failed.size ? ' Có ' + failed.size + ' lượt chưa được xác nhận. Hãy thử lưu lại hoặc tải JSON.' : '');
+      return stored.has(session.session_id);
+    }
+    let run = null;
+    let timer;
+    function stopBatch(message, reason) {
+      const previousMute = run.previousMute;
+      run = null;
+      clearTimeout(timer);
+      recorder.finish(reason);
+      player.pause();
+      player.muted(previousMute);
+      duration.disabled = false;
+      batch.disabled = false;
+      full.disabled = false;
+      reset.disabled = false;
+      progress.textContent = message;
+    }
+    function nextTrial() {
+      duration.value = run.order[run.index];
+      progress.textContent = 'Đang đo lượt ' + (run.index + 1) + '/' + run.order.length + ' · ' + duration.selectedOptions[0].text;
+      loadPlaylist();
+      timer = setTimeout(() => stopBatch('Đã dừng vì quá 30 giây chưa ghi được kết quả.', 'timeout'), 30000);
+    }
+    const recorder = createTrialRecorder(player, sessions => {
+      const latest = sessions[sessions.length - 1];
+      if (study && latest.end_reason === 'ended') {
+        pendingRating = latest;
+        ratings.hidden = false;
+        player.controls(false);
+      }
+      const saving = cacheLab && latest.end_reason && (!study || latest.end_reason !== 'ended')
+        ? savePilot(latest) : null;
+      const table = document.querySelector('#summary');
+      const body = table.tBodies[0];
+      body.replaceChildren();
+      const groups = cacheLab ? ['A','B','C'].flatMap(config =>
+        summarizeStartup(sessions.filter(s => s.configuration === config)).map(row => ({...row, config}))) : summarizeStartup(sessions);
+      for (const row of groups) {
+        const tr = body.insertRow();
+        const method = row.method === 'first_video_frame' ? 'Khung hình đầu' : 'Sự kiện playing';
+        for (const value of [row.config || row.seconds + ' giây', method, row.count, row.median + ' ms']) {
+          tr.insertCell().textContent = value;
+        }
+      }
+      table.hidden = body.rows.length === 0;
+      download.disabled = false;
+      if (study && latest.end_reason && latest.end_reason !== 'ended') reset.disabled = false;
+      if (run && latest.batch_id === run.id && !latest.end_reason && latest.startup_ms !== null && !run.measured) {
+        run.measured = true;
+        clearTimeout(timer);
+        if (run.full) {
+          timer = setTimeout(() => stopBatch('Đã dừng vì phiên xem vượt 10 phút.', 'view_timeout'), 600000);
+        } else timer = setTimeout(() => {
+          recorder.finish('startup_measured');
+          run.index++;
+          if (run.index === 6) {
+            stopBatch('Đã đo đủ 6 lượt. Đã yêu cầu tải nhật ký JSON.', 'complete');
+            download.click();
+          } else {
+            run.measured = false;
+            nextTrial();
+          }
+        }, 500);
+      } else if (run?.full && latest.batch_id === run.id && latest.end_reason === 'ended' && run.measured) {
+        clearTimeout(timer);
+        const current = run;
+        saving.then(ok => {
+          if (run !== current) return;
+          if (!ok) return stopBatch('Không lưu được phiên. Hãy tải bản JSON để giữ dữ liệu.', 'save_failed');
+          if (++run.index === run.order.length) {
+            stopBatch('Đã xem hết A, B, C và lưu đủ ba phiên.', 'complete');
+            download.click();
+          } else {
+            run.measured = false;
+            nextTrial();
+          }
+        });
+      } else if (run && latest.batch_id === run.id && ['play_rejected','error','interrupted_startup','ended'].includes(latest.end_reason)) {
+        const detail = latest.play_error || latest.end_reason;
+        stopBatch('Đã dừng ở lượt ' + latest.batch_trial + '/' + run.order.length + ' (' + detail + '). Có thể tải nhật ký JSON.', latest.end_reason);
+      }
+      if (latest.startup_ms !== null) {
+        const method = latest.startup_method === 'first_video_frame' ? 'khung hình đầu' : 'sự kiện playing';
+        measurement.textContent = 'Từ lúc bấm Phát đến ' + method + ' — ' + latest.startup_ms + ' ms.';
+      } else {
+        measurement.textContent = latest.end_reason ? 'Lượt này kết thúc trước khi đo được thời gian khởi phát.' : 'Đang chờ khung hình đầu…';
+      }
+    });
+    let playlist;
+    function loadPlaylist() {
+      recorder.finish('reload_or_source_change');
+      start.disabled = true;
+      reset.disabled = true;
+      player.pause();
+      player.controls(false);
+      measurement.textContent = '';
+      statusText.textContent = 'Đang mở playlist…';
+      playlist = cacheLab ? '/lab/' + duration.value + '/master.m3u8' :
+        '../../media/' + mediaFolder + '/seg-' + duration.value + 's/master.m3u8';
+      player.src({
+        src: playlist,
+        type: 'application/x-mpegURL'
+      });
+    }
+    player.on('loadedmetadata', () => {
+      if (run) {
+        if (run.started !== run.index) {
+          run.started = run.index;
+          beginPlayback();
+        }
+        return;
+      }
+      batch.disabled = study;
+      full.disabled = study;
+      start.disabled = false;
+      statusText.textContent = 'Đã mở playlist ' + duration.selectedOptions[0].text + '. Bấm Phát để đo.';
+      if (autoFull) {
+        autoFull = false;
+        startBatch(true);
+      }
+    });
+    player.on('error', () => {
+      if (run) stopBatch('Đã dừng vì không mở được video.', 'error');
+      start.disabled = true;
+      reset.disabled = false;
+      statusText.textContent = 'Lỗi phát video. Kiểm tra máy chủ HTTP và các tệp HLS.';
+    });
+    function beginPlayback() {
+      start.disabled = true;
+      reset.disabled = Boolean(run);
+      recorder.start(playlist, segmentSeconds());
+      player.controls(!run);
+      statusText.textContent = '';
+      const session = recorder.sessions[recorder.sessions.length - 1];
+      if (cacheLab) Object.assign(session, { environment: 'local_cache_lab', configuration: duration.value });
+      if (study) Object.assign(session, { environment: 'study_rehearsal', participant_code: participant.code,
+        carrier: participant.carrier, study_order: participant.order, study_trial: participant.index + 1 });
+      if (study) reset.disabled = true;
+      if (run) Object.assign(session, { batch_id: run.id, batch_trial: run.index + 1, muted: player.muted() });
+      const attempt = player.play();
+      attempt?.catch(error => {
+        if (session.end_reason) return;
+        session.play_error = error?.name || 'play_rejected';
+        recorder.finish('play_rejected');
+        statusText.textContent = 'Trình duyệt chưa phát video. Chọn chuẩn bị lượt mới để thử lại.';
+      });
+    }
+    start.addEventListener('click', beginPlayback);
+    function startBatch(fullLength) {
+      recorder.finish('batch_start');
+      const order = fullLength ? ['A','B','C'] : cacheLab ? ['A','B','C','C','B','A'] : ['6','2','6','2','6','2'];
+      run = { id: crypto.randomUUID(), index: 0, started: -1, measured: false, previousMute: player.muted(), full: fullLength, order };
+      player.muted(true);
+      full.disabled = batch.disabled = duration.disabled = true;
+      nextTrial();
+    }
+    batch.addEventListener('click', () => startBatch(false));
+    full.addEventListener('click', () => startBatch(true));
+    document.addEventListener('visibilitychange', () => {
+      if (run && document.hidden) stopBatch('Đã dừng vì tab bị ẩn.', 'tab_hidden');
+    });
+    reset.addEventListener('click', loadPlaylist);
+    download.addEventListener('click', () => {
+      const log = JSON.stringify({ schema_version: 1, sessions: recorder.sessions }, null, 2);
+      const url = URL.createObjectURL(new Blob([log], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'hls-pilot-' + Date.now() + '.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    duration.addEventListener('change', loadPlaylist);
+    if (study) {
+      document.querySelector('h1').textContent = 'Diễn tập thu dữ liệu HLS';
+      assignment.hidden = false;
+      duration.disabled = true;
+      full.hidden = batch.hidden = true;
+      assignment.addEventListener('submit', async event => {
+        event.preventDefault();
+        const fields = new FormData(assignment);
+        const code = fields.get('participant').trim().toUpperCase();
+        const button = assignment.querySelector('button');
+        button.disabled = true;
+        try {
+          const response = await fetch('/api/assignments', { signal: AbortSignal.timeout(15000) });
+          if (!response.ok) throw new Error();
+          const order = (await response.json())[code];
+          if (typeof order !== 'string' || !/^[ABC]{3}$/.test(order)) {
+            statusText.textContent = 'Mã không có trong bảng phân lượt.';
+            return;
+          }
+          participant = { code, carrier: fields.get('carrier'), order, index: 0 };
+          assignment.hidden = true;
+          progress.textContent = 'Lượt 1/3 · Thứ tự ' + order;
+          duration.value = order[0];
+          loadPlaylist();
+        } catch {
+          statusText.textContent = 'Không đọc được bảng phân lượt. Hãy thử lại.';
+        } finally {
+          button.disabled = false;
+        }
+      });
+      ratings.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = ratings.querySelector('button');
+        const fields = new FormData(ratings);
+        // A retry sends the exact same session if the first response was lost.
+        if (pendingRating.smoothness === undefined) {
+          Object.assign(pendingRating, { smoothness: Number(fields.get('smoothness')), clarity: Number(fields.get('clarity')) });
+        }
+        for (const input of ratings.querySelectorAll('input')) input.readOnly = true;
+        button.disabled = true;
+        if (!await savePilot(pendingRating)) {
+          button.disabled = false;
+          return;
+        }
+        ratings.hidden = true;
+        ratings.reset();
+        for (const input of ratings.querySelectorAll('input')) input.readOnly = false;
+        button.disabled = false;
+        pendingRating = null;
+        if (++participant.index === participant.order.length) {
+          progress.textContent = 'Đã lưu đủ ba lượt và điểm đánh giá.';
+          return;
+        }
+        progress.textContent = 'Lượt ' + (participant.index + 1) + '/3 · Thứ tự ' + participant.order;
+        duration.value = participant.order[participant.index];
+        loadPlaylist();
+      });
+    } else loadPlaylist();
+  } else {
+    duration.disabled = true;
+    statusText.textContent = 'Không tải được Video.js. Kiểm tra kết nối Internet rồi tải lại trang.';
+  }
+</script>
+</html>

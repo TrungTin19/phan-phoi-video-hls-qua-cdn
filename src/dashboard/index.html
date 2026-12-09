@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="__CSRF__"><title>Quản lý thực nghiệm HLS</title>
+<link rel="stylesheet" href="/style.css">
+<header><strong>Nhóm 9 / HLS</strong><span>Quản trị cục bộ</span></header>
+<main><h1>Quản lý thực nghiệm</h1>
+<nav><label>Đợt <select id="phase"><option value="technical">Kiểm tra kỹ thuật</option><option value="pilot">Pilot</option><option value="official">Chính thức</option></select></label>
+<button id="sync">Làm mới từ AWS</button><a id="csv" download="luot-xem.csv">Xuất CSV</a><a id="paired" download="so-sanh-cap.csv">Xuất bảng ghép cặp</a><a id="summary" download="tong-hop.json">Xuất tổng hợp</a><a id="report">Tải báo cáo</a></nav>
+<p id="stamp"></p><p id="message" role="status"></p><section id="stats"></section>
+<h2>So sánh cấu hình</h2><div class="scroll"><table id="compare"></table></div><p id="pairs"></p>
+<h2>Người tham gia</h2><div class="scroll"><table id="roster"></table></div>
+<dialog id="detail"><button class="close">Đóng</button><h2 id="detailTitle"></h2><div id="history"></div></dialog>
+<dialog id="issue"><button class="close">Đóng</button><h2>Cấp mã truy cập</h2><p id="person"></p>
+<form id="codeForm"><label>StudyToken của đợt <input id="seed" type="password" autocomplete="off" maxlength="128"></label>
+<p>Trên laptop của nhóm, để trống ô này để dùng khóa Pilot đã lưu. Với đợt khác, nhập khóa của đợt khi cấp mã lần đầu.</p>
+<button>Lấy mã truy cập</button></form><p id="issueStatus" role="status"></p>
+<textarea id="invite" readonly hidden rows="4" aria-label="Hướng dẫn cho người tham gia"></textarea><button id="copy" hidden>Sao chép hướng dẫn</button></dialog>
+</main><script src="/app.js"></script></html>
