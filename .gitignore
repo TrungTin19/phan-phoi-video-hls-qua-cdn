@@ -16,6 +16,9 @@ __pycache__/
 # Source video and generated deployment archives can be recreated separately.
 /media/.lecture-build/
 /media/source/*.mp4
+/media/hls/
+/media/hls-aligned/
+/media/hls-study-v2/
 /results/**/*.zip
 /results/**/study-config.json
 
