@@ -17,7 +17,7 @@
 
 ## Cài đặt và chạy cục bộ
 
-Từ PowerShell, chạy các lệnh sau sau khi có MP4 khoảng 300 giây với cả hình và tiếng. Xem [nguồn học liệu và giấy phép](media/source/cs50-operators-NGUON.md). Nếu nhóm đã cấp quyền S3 và cung cấp sẵn gói, có thể lấy gói tương ứng rồi giải nén để có hai thư mục `seg-2s` và `seg-6s` dưới `media/hls-aligned`.
+Từ PowerShell, chạy các lệnh sau sau khi có MP4 khoảng 300 giây với cả hình và tiếng. Xem [hướng dẫn tái tạo HLS](HLS_SETUP.md) để lấy gói từ S3 hoặc chuẩn bị video đầu vào. Thông tin về nguồn và giấy phép nằm trong [ghi chú học liệu](media/source/cs50-operators-NGUON.md). Nếu nhóm đã cấp quyền S3 và cung cấp sẵn gói, có thể lấy gói tương ứng rồi giải nén để có hai thư mục `seg-2s` và `seg-6s` dưới `media/hls-aligned`.
 
 ```powershell
 git clone https://github.com/TrungTin19/phan-phoi-video-hls-qua-cdn.git
