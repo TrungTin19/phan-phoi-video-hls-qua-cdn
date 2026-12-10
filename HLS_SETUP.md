@@ -93,6 +93,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\ffmpeg\build-align
     - Cấu hình **B** (6 giây): `/hls/v2/B/master.m3u8`
     - Cấu hình **C** (2 giây): `/hls/v2/C/master.m3u8`
   - **Kết quả kiểm tra ngày `2026-12-10`**: cả `master.m3u8`, `index.m3u8` (`360p`, `480p`, `720p`) và phân đoạn `part-00000.ts` của cả **A**, **B** (50 phân đoạn/mức, gói 6 giây) và **C** (150 phân đoạn/mức, gói 2 giây) đều phản hồi HTTP `200`.
-- **Lấy gói từ S3 cho thành viên trong nhóm**:
-  - Các thành viên đã được cấp quyền đọc S3 liên hệ trưởng nhóm hoặc người quản lý stack AWS để nhận tên bucket và prefix `hls/<version>/` (hoặc gói `hls.zip` đóng gói bởi [`infra/s3/build_upload_bundle.py`](infra/s3/build_upload_bundle.py)), đăng nhập bằng `Dang-nhap-AWS.cmd` và đồng bộ về `media/hls-aligned/`.
-  - Nếu chưa có quyền S3, tự tái tạo trực tiếp từ video nguồn bằng `build-aligned-hls.ps1` theo mục 3. Không lưu khóa AWS, thông tin tài khoản, đường dẫn ký tạm hay nhật ký phiên xem vào repository.
+### Lấy gói HLS từ S3 để chạy cục bộ
+
+Trên S3, học liệu được đặt theo cấu hình `A/B/C`. Công cụ chạy cục bộ đọc thư mục theo thời lượng phân đoạn. Lấy cấu hình B cho gói 6 giây và cấu hình C cho gói 2 giây.
+
+Chạy ở thư mục gốc của repo. Thay tên bucket, phiên bản và AWS profile bằng thông tin nhóm cấp.
+
+```powershell
+$bucket = 'TEN_BUCKET_HOC_LIEU'
+$version = 'v2'
+$profile = 'TEN_AWS_PROFILE'
+$local = '.\media\hls-aligned'
+
+aws s3 sync "s3://$bucket/hls/$version/B/" "$local\seg-6s" --profile $profile
+if ($LASTEXITCODE -ne 0) { throw 'Tải gói 6 giây thất bại.' }
+
+aws s3 sync "s3://$bucket/hls/$version/C/" "$local\seg-2s" --profile $profile
+if ($LASTEXITCODE -ne 0) { throw 'Tải gói 2 giây thất bại.' }
+
+foreach ($package in 'seg-6s', 'seg-2s') {
+    $playlist = Join-Path $local "$package\master.m3u8"
+    if (-not (Test-Path -LiteralPath $playlist -PathType Leaf)) {
+        throw "Thiếu playlist: $playlist"
+    }
+}
+
+python -B scripts/check_local_lab.py
+```
+
+Kết quả mong đợi với bộ học liệu 300 giây của nhóm là A và B có 154 tệp mỗi cấu hình, C có 454 tệp. Tệp tải về nằm trong `media/hls-aligned/` và đã được `.gitignore` bỏ qua.
